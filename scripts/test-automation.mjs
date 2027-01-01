@@ -14,7 +14,7 @@ Date.now = () => time;
 let calls = 0;
 let responseCode = 200;
 globalThis.fetch = async (url, options) => {
-  assert.equal(options.headers["x-goog-api-key"], "fake-test-key");
+  assert.equal(options.headers.get("x-goog-api-key"), "fake-test-key-for-mock-only");
   if (url.includes("/models?")) return Response.json({ models: [{ name: "models/gemini-test", displayName: "Fake", supportedGenerationMethods: ["generateContent"] }] });
   assert.ok(url.endsWith("/models/gemini-test:generateContent"));
   calls++;
@@ -29,7 +29,7 @@ const wrap = (sql, args = []) => ({
   run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }),
 });
 const env = {
-  ORIGIN:"https://test.example", GEMINI_API_KEY:"fake-test-key",
+  ORIGIN:"https://test.example", GEMINI_API_KEY:"fake-test-key-for-mock-only",
   DB:{ prepare:sql=>wrap(sql), batch:async stmts=>{
     sqlite.exec("BEGIN");
     try { const results = []; for(const s of stmts) results.push(await s.run()); sqlite.exec("COMMIT"); return results; }
@@ -80,6 +80,16 @@ try {
   await automationControl(env,{id:(await status()).job.id,action:"cancel"});
   time+=86400000;await start();responseCode=503;await tick();await tick();await tick();assert.equal(calls,6);assert.equal((await status()).job.state,"failed");
   await tick();assert.equal(calls,6,"retry limit enforced");
+  const {geminiModels}=await import(pathToFileURL(join(temp,"gemini.mts")).href);
+  await assert.rejects(()=>geminiModels({...env,GEMINI_API_KEY:"not a key"}), /형식 오류/);
+  const normalFetch=globalThis.fetch;
+  globalThis.fetch=async()=>{throw new TypeError("DNS resolution failed SECRET-DATA")};
+  await assert.rejects(()=>geminiModels(env), e=>e.message.includes("DNS 조회 실패")&&!e.message.includes("SECRET-DATA"));
+  globalThis.fetch=async()=>new Response(null,{status:302,headers:{location:"https://other.example"}});
+  await assert.rejects(()=>geminiModels(env), /HTTP 302/);
+  globalThis.fetch=async()=>Response.json({error:{message:"SECRET-DATA",details:[{reason:"API_KEY_INVALID"}]}},{status:400});
+  await assert.rejects(()=>geminiModels(env), e=>e.message.includes("API_KEY_INVALID")&&!e.message.includes("SECRET-DATA"));
+  globalThis.fetch=normalFetch;
   console.log("PASS: migrations, idle, private review, sender check, final result, pause, 429, 15-call quota, two retries.");
 } finally {
   Date.now=originalNow;globalThis.fetch=originalFetch;sqlite.close();await rm(temp,{recursive:true,force:true});

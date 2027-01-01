@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "speedwagon-fedi",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "fbb9d1a6-5505-4b9e-998a-629851b0cd7f",
       "migrations_dir": "migrations"
     }
   ],

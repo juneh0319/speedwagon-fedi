@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 협업 자동화</title>
+<style nonce="__NONCE__">
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#14213d;font:15px/1.65 system-ui,sans-serif}main{max-width:760px;margin:auto;padding:24px 16px 60px}h1{font-size:26px;margin:12px 0}h2{font-size:18px;margin:0 0 14px}a{color:#2249b5}section{padding:20px;margin:16px 0;background:#fff;border:1px solid #d8dfeb;border-radius:12px}label{display:block;font-weight:650;margin:12px 0 5px}textarea,select{font:inherit;width:100%;padding:10px;border:1px solid #a8b4c7;border-radius:7px;background:white;color:inherit}textarea{min-height:100px;resize:vertical}button{font:inherit;color:white;background:#2549b8;border:0;padding:10px 15px;border-radius:7px;cursor:pointer;margin:5px 5px 0 0}button.secondary{color:#14213d;background:#e5eaf3}button.warn{background:#a12c32}button:disabled{opacity:.45;cursor:not-allowed}small{color:#53627b}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f4f6fa;padding:12px;border-radius:8px;font:inherit}progress{width:100%;height:12px}#notice{min-height:1.5em;color:#a12c32}#free{margin:0 8px 0 0}nav{display:flex;gap:18px;flex-wrap:wrap}#confirmation{font-weight:400}#status{font-weight:700}
+</style></head><body><main>
+<nav><a href="/console">에이전트 관리</a><a href="/console/messages">메시지</a></nav>
+<h1>AI 협업 자동화</h1>
+<section><h2>새 작업</h2><label for="topic">주제 및 작업 지시</label><textarea id="topic" maxlength="4000" placeholder="예: 직장인의 AI 활용법 3가지를 비교하고 릴스 대본 초안을 작성"></textarea>
+<label for="model">Gemini 모델</label><select id="model"><option value="">모델 목록을 불러오세요</option></select><button id="models" class="secondary">모델 목록 불러오기</button>
+<p><small>모델 목록은 API 지원 여부만 표시합니다. AI Studio에서 무료 등급과 한도를 직접 확인한 모델만 선택하세요. 키는 화면에 표시하지 않습니다.</small></p>
+<label id="confirmation"><input id="free" type="checkbox">이 API 프로젝트에 결제가 연결되지 않았고, 선택한 모델의 무료 사용 한도(일 20회 이상)를 확인했습니다.</label>
+<button id="start">자동 협업 시작</button><div id="notice" role="status"></div></section>
+<section><h2>작업 상태</h2><div id="status">불러오는 중</div><p id="usage"></p><progress id="progress" max="15" value="0"></progress><p><small>이 서버의 생성 요청은 실패한 요청까지 최근 24시간 기준 15회로 제한됩니다. 다른 앱의 동일 프로젝트 사용량은 합산되지 않습니다. 자동화는 15분마다 실행되며 Muse 검토 답장까지 여러 차례 실행이 필요할 수 있습니다.</small></p>
+<button id="refresh" class="secondary">새로고침</button><button id="pause" class="secondary" disabled>일시 중단</button><button id="resume" class="secondary" disabled>재개</button><button id="cancel" class="warn" disabled>취소</button>
+<div id="details"></div></section>
+</main><script nonce="__NONCE__">
+const $ = id => document.getElementById(id);
+let current = null;
+const api = async (path, data) => {
+  const result = await fetch('/console/api/automation' + path, data === undefined ? {cache:'no-store'} : {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+  });
+  const json = await result.json();
+  if (!result.ok) throw new Error(json.error || '요청 실패');
+  return json;
+};
+const labels = {draft:'Gemini 초안 대기',send_review:'Muse 검토 요청 대기',review:'Muse 검토 답장 대기',final:'Gemini 최종 작성 대기',done:'완료',failed:'실패',cancelled:'취소'};
+function render(data) {
+  current = data.job;
+  $('usage').textContent = '최근 24시간 자동 생성 요청: ' + data.used + ' / ' + data.limit + '회';
+  $('progress').value = data.used;
+  const active = current && ['draft','send_review','review','final'].includes(current.state);
+  $('start').disabled = !!active || !data.keyReady;
+  $('pause').disabled = !active || !!current.paused;
+  $('resume').disabled = !active || !current.paused;
+  $('cancel').disabled = !active;
+  $('status').textContent = !data.keyReady ? 'GEMINI_API_KEY를 Worker 런타임 비밀로 등록해야 합니다.' :
+    current ? (current.paused && active ? '일시 중단 · ' : '') + labels[current.state] : '대기 중인 작업 없음';
+  $('details').replaceChildren();
+  if (!current) return;
+  for (const [label,value] of [['작업 ID',current.id],['주제',current.topic],['모델',current.model],['상태 안내',current.error],['초안',current.draft],['Muse 검토',current.feedback],['최종 결과',current.result]]) {
+    if (!value) continue;
+    const h=document.createElement('h3');h.textContent=label;
+    const p=document.createElement('pre');p.textContent=value;
+    $('details').append(h,p);
+  }
+}
+async function attempt(fn) { $('notice').textContent=''; try { await fn(); } catch(e) { $('notice').textContent=e.message || '요청 실패'; } }
+const refresh = () => attempt(async()=>render(await api('')));
+$('refresh').onclick=refresh;
+$('models').onclick=()=>attempt(async()=>{
+  const {models}=await api('/models');
+  $('model').replaceChildren(new Option('무료 등급에서 확인한 모델을 선택',''));
+  for(const m of models) $('model').add(new Option(m.displayName+' ('+m.name+')',m.name));
+  if(!models.length) $('notice').textContent='텍스트 생성 지원 모델이 발견되지 않았습니다.';
+});
+$('start').onclick=()=>attempt(async()=>{
+  if (!$('free').checked || !$('topic').value.trim() || !$('model').value) throw new Error('주제, 모델, 무료 등급 확인을 먼저 입력하세요.');
+  $('start').disabled=true;
+  try { render(await api('/start',{topic:$('topic').value,model:$('model').value,confirmedFree:true})); }
+  finally { if (!current || ['done','failed','cancelled'].includes(current.state)) $('start').disabled=false; }
+});
+for (const action of ['pause','resume','cancel']) $(action).onclick=()=>attempt(async()=>{
+  if (action==='resume' && !$('free').checked) throw new Error('재개 전 무료 등급과 한도를 다시 확인하세요.');
+  if (current) render(await api('/control',{id:current.id,action,confirmedFree:$('free').checked}));
+});
+refresh();
+</script></body></html>

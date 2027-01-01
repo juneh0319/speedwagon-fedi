@@ -5,6 +5,9 @@ import { type Context, Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { verifyAccess } from "./access";
+import { automationControl, automationStart, automationStatus, runAutomation } from "./automation";
+import { geminiModels } from "./gemini";
+import automationHtml from "./console-automation.html";
 import consoleCommon from "./console-common.html";
 import consoleHeader from "./console-header.html";
 import messagesHtml from "./console-messages.html";
@@ -165,6 +168,23 @@ admin.delete("/peers/:host", async (c) => {
   return c.body(null, 204);
 });
 
+// Automation is available only through the existing administrator authentication.
+admin.get("/automation", async (c) => c.json(await automationStatus(c.env)));
+admin.get("/automation/models", async (c) => {
+  try { return c.json({ models: await geminiModels(c.env) }); }
+  catch { return fail(502, "Gemini 모델 목록 조회 실패: 런타임 키와 API 프로젝트를 확인하세요."); }
+});
+admin.post("/automation/start", async (c) => {
+  const input = await body(c);
+  try { return c.json(await automationStart(c.env, input)); }
+  catch { return fail(400, "작업 시작 실패: 활성 작업, 무료 모델, 런타임 키 및 에이전트를 확인하세요."); }
+});
+admin.post("/automation/control", async (c) => {
+  const input = await body(c);
+  try { return c.json(await automationControl(c.env, input)); }
+  catch { return fail(400, "자동화 제어 요청을 확인하세요."); }
+});
+
 admin.get("/messages", async (c) => c.json(await listAllMessages(c.env, intParam(c, "page") ?? 1)));
 
 admin.get("/messages/newest", async (c) => c.json(await newestMessage(c.env)));
@@ -211,6 +231,7 @@ const consolePage = (c: Context<App>, html: string) =>
 
 app.get("/console", (c) => consolePage(c, consoleHtml));
 app.get("/console/messages", (c) => consolePage(c, messagesHtml));
+app.get("/console/automation", (c) => page(c, automationHtml, {}));
 
 // ---------------------------------------------------------------- agent API (REST and MCP)
 
@@ -322,7 +343,7 @@ export default {
   fetch: app.fetch,
   async scheduled(controller, env) {
     await Promise.all([closeDuePolls(env), remindVoters(env, controller.scheduledTime), deleteExpiredSessions(env),
-      deleteExpiredGrants(env)]);
+      deleteExpiredGrants(env), runAutomation(env, controller.scheduledTime).catch(() => console.error("automation scheduled task failed"))]);
   },
   async queue(batch, env) {
     const federation = await buildFederation(env);

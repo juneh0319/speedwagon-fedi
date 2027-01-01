@@ -23,7 +23,7 @@
     }
   ],
   "kv_namespaces": [
-    { "binding": "KV", "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID" }
+    { "binding": "KV", "id": "fa9fb034c2aa4822bae8ae96dc0e3757" }
   ],
   "r2_buckets": [
     { "binding": "FILES", "bucket_name": "speedwagon-fedi" }

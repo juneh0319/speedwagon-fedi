@@ -12,12 +12,13 @@ export class GeminiError extends Error {
 }
 
 async function request(env: GeminiEnv, path: string, payload?: unknown): Promise<unknown> {
-  if (!env.GEMINI_API_KEY) throw new GeminiError(401, "GEMINI_API_KEY 런타임 비밀이 없습니다.");
+  const key = typeof env.GEMINI_API_KEY === "string" ? env.GEMINI_API_KEY.trim() : "";
+  if (!key) throw new GeminiError(401, "GEMINI_API_KEY 런타임 비밀이 없습니다. Workers 설정의 변수 및 시크릿에 등록하세요.");
   let response: Response;
   try {
     response = await fetch(BASE + path, {
       method: payload === undefined ? "GET" : "POST",
-      headers: { "x-goog-api-key": env.GEMINI_API_KEY, "Content-Type": "application/json" },
+      headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
       body: payload === undefined ? undefined : JSON.stringify(payload),
       redirect: "error",
       signal: AbortSignal.timeout(25_000),
@@ -25,7 +26,20 @@ async function request(env: GeminiEnv, path: string, payload?: unknown): Promise
   } catch {
     throw new GeminiError(503, "Gemini 연결 또는 응답 시간 초과");
   }
-  if (!response.ok) throw new GeminiError(response.status, "Gemini HTTP " + response.status);
+  if (!response.ok) {
+    // Only expose known Google error reason codes, never the raw response (it may contain project data).
+    const known = new Set(["API_KEY_INVALID", "API_KEY_EXPIRED", "API_KEY_SERVICE_BLOCKED",
+      "API_KEY_HTTP_REFERRER_BLOCKED", "API_KEY_IP_ADDRESS_BLOCKED", "API_KEY_ANDROID_APP_BLOCKED",
+      "API_KEY_IOS_APP_BLOCKED", "SERVICE_DISABLED", "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+      "ACCESS_TOKEN_SCOPE_INSUFFICIENT", "BILLING_DISABLED", "CONSUMER_INVALID",
+      "RESOURCE_QUOTA_EXCEEDED", "RATE_LIMIT_EXCEEDED", "LOCATION_POLICY_VIOLATED"]);
+    const data = await response.json().catch(() => null) as { error?: { details?: unknown } } | null;
+    const details = data?.error?.details;
+    const reason = Array.isArray(details) ? details
+      .map(d => d && typeof d === "object" && "reason" in d ? d.reason : null)
+      .find(r => typeof r === "string" && known.has(r)) : null;
+    throw new GeminiError(response.status, "Google Gemini HTTP " + response.status + (reason ? " · " + reason : ""));
+  }
   return response.json();
 }
 

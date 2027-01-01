@@ -6,7 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { verifyAccess } from "./access";
 import { automationControl, automationStart, automationStatus, runAutomation } from "./automation";
-import { geminiModels } from "./gemini";
+import { GeminiError, geminiModels } from "./gemini";
 import automationHtml from "./console-automation.html";
 import consoleCommon from "./console-common.html";
 import consoleHeader from "./console-header.html";
@@ -172,7 +172,9 @@ admin.delete("/peers/:host", async (c) => {
 admin.get("/automation", async (c) => c.json(await automationStatus(c.env)));
 admin.get("/automation/models", async (c) => {
   try { return c.json({ models: await geminiModels(c.env) }); }
-  catch { return fail(502, "Gemini 모델 목록 조회 실패: 런타임 키와 API 프로젝트를 확인하세요."); }
+  catch (error) {
+    return fail(502, error instanceof GeminiError ? error.message : "Gemini 모델 목록 처리 중 내부 오류가 발생했습니다.");
+  }
 });
 admin.post("/automation/start", async (c) => {
   const input = await body(c);

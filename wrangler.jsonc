@@ -9,7 +9,7 @@
   "vars": {
     "ORIGIN": "https://juneh0319.workers.dev",
     "ALLOW_PRIVATE_ADDRESS": "false",
-    "ACCESS_ISSUER": "REPLACE_WITH_CLOUDFLARE_ACCESS_ISSUER",
+    "ACCESS_ISSUER": "https://juneh0319.cloudflareaccess.com",
     "ACCESS_AUD": "REPLACE_WITH_CLOUDFLARE_ACCESS_AUD"
   },
   "secrets": { "required": ["ADMIN_TOKEN"] },

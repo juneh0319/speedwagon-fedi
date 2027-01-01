@@ -7,10 +7,10 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "ORIGIN": "https://juneh0319.workers.dev",
+    "ORIGIN": "https://speedwagon-fedi.juneh0319.workers.dev",
     "ALLOW_PRIVATE_ADDRESS": "false",
     "ACCESS_ISSUER": "https://juneh0319.cloudflareaccess.com",
-    "ACCESS_AUD": "REPLACE_WITH_CLOUDFLARE_ACCESS_AUD"
+    "ACCESS_AUD": "395237418ba2ae2aabdd827ebb4ded3d706cde269b7e814439aaa516f946e03b"
   },
   "secrets": { "required": ["ADMIN_TOKEN"] },
   "observability": { "enabled": true },

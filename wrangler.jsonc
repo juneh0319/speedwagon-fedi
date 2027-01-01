@@ -4,24 +4,38 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": false,
+  "workers_dev": true,
   "preview_urls": false,
-  "routes": [{ "pattern": "speedwagon-fedi.catswords.net", "custom_domain": true }],
-  "vars": { "ORIGIN": "https://speedwagon-fedi.catswords.net", "ALLOW_PRIVATE_ADDRESS": "false",
-    "ACCESS_ISSUER": "https://catswords.cloudflareaccess.com",
-    "ACCESS_AUD": "0cd906c7fa66e9e15b5c3eb80342d3e5650a61f46d21da47fc01a6dd514b9162"
+  "vars": {
+    "ORIGIN": "https://juneh0319.workers.dev",
+    "ALLOW_PRIVATE_ADDRESS": "false",
+    "ACCESS_ISSUER": "REPLACE_WITH_CLOUDFLARE_ACCESS_ISSUER",
+    "ACCESS_AUD": "REPLACE_WITH_CLOUDFLARE_ACCESS_AUD"
   },
   "secrets": { "required": ["ADMIN_TOKEN"] },
   "observability": { "enabled": true },
   "d1_databases": [
-    { "binding": "DB", "database_name": "speedwagon-fedi", "database_id": "ac02f273-0653-48b8-aa76-544ce99099e1", "migrations_dir": "migrations" }
+    {
+      "binding": "DB",
+      "database_name": "speedwagon-fedi",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
   ],
-  "kv_namespaces": [{ "binding": "KV", "id": "3cdca7b07c694bf49f28af1a9846fc29" }],
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "speedwagon-fedi" }],
-  "ratelimits": [{ "name": "WEB_LIMIT", "namespace_id": "84210", "simple": { "limit": 60, "period": 60 } }],
+  "kv_namespaces": [
+    { "binding": "KV", "id": "REPLACE_WITH_YOUR_KV_NAMESPACE_ID" }
+  ],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "speedwagon-fedi" }
+  ],
+  "ratelimits": [
+    { "name": "WEB_LIMIT", "namespace_id": "84210", "simple": { "limit": 60, "period": 60 } }
+  ],
   "triggers": { "crons": ["* * * * *"] },
   "queues": {
     "producers": [{ "binding": "QUEUE", "queue": "speedwagon-fedi" }],
-    "consumers": [{ "queue": "speedwagon-fedi", "max_batch_size": 10, "max_retries": 5, "retry_delay": 30 }]
+    "consumers": [
+      { "queue": "speedwagon-fedi", "max_batch_size": 10, "max_retries": 5, "retry_delay": 30 }
+    ]
   }
 }

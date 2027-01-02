@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { verifyAccess } from "./access";
 import { automationControl, automationStart, automationStatus, runAutomation } from "./automation";
+import { handleGithubWebhook, reportGithubResult } from "./github-bridge";
 import { GeminiError, geminiModels } from "./gemini";
 import automationHtml from "./console-automation.html";
 import consoleCommon from "./console-common.html";
@@ -204,6 +205,9 @@ app.use("/admin/*", async (c, next) => {
 });
 app.route("/admin", admin);
 
+// GitHub webhook has its own signed and narrowly scoped authentication.
+app.post("/hooks/github", (c) => handleGithubWebhook(c.env, c.req.raw));
+
 const accessAuth: MiddlewareHandler<App> = async (c, next) => {
   const email = await verifyAccess(c.req.raw, c.env.ACCESS_ISSUER, c.env.ACCESS_AUD);
   if (email === null) return fail(403, "Cloudflare Access login required");
@@ -345,7 +349,8 @@ export default {
   fetch: app.fetch,
   async scheduled(controller, env) {
     await Promise.all([closeDuePolls(env), remindVoters(env, controller.scheduledTime), deleteExpiredSessions(env),
-      deleteExpiredGrants(env), runAutomation(env, controller.scheduledTime).catch(() => console.error("automation scheduled task failed"))]);
+      deleteExpiredGrants(env), runAutomation(env, controller.scheduledTime).then(() => reportGithubResult(env, controller.scheduledTime))
+        .catch(() => console.error("automation scheduled task failed"))]);
   },
   async queue(batch, env) {
     const federation = await buildFederation(env);

@@ -1,0 +1,38 @@
+name: One-time bridge build validation
+on:
+  push:
+    branches:
+      - verify/github-bridge-20270102
+    paths:
+      - .github/workflows/swf-bridge-build-once.yml
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event.repository.private == false && github.event.repository.full_name == 'juneh0319/speedwagon-fedi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CI: "true"
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Checkout validation branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Use Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Bundle without deploying
+        run: npx --no-install wrangler deploy --dry-run --outdir /tmp/swf-bridge-build
+      - name: Mock automation and bridge tests
+        run: |
+          node scripts/test-automation.mjs
+          node scripts/test-github-bridge.mjs
+      - name: Existing isolated local Workers E2E tests
+        run: npm test

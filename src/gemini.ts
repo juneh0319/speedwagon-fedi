@@ -19,7 +19,9 @@ async function request(env: GeminiEnv, path: string, payload?: unknown): Promise
     throw new GeminiError(400, "GEMINI_API_KEY 형식 오류: AI Studio에서 복사한 키 값만 비밀 변수에 넣으세요.");
   const controller = new AbortController();
   const started = Date.now();
-  const timeout = setTimeout(() => controller.abort(), 25_000);
+  // Scheduled generation can wait longer than an interactive model-list lookup.
+  const timeoutMs = payload === undefined ? 25_000 : 90_000;
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let response: Response;
   try {
     const headers = new Headers({ "x-goog-api-key": key, Accept: "application/json" });
@@ -36,7 +38,7 @@ async function request(env: GeminiEnv, path: string, payload?: unknown): Promise
     const duration = Math.max(0, Math.round((Date.now() - started) / 1000));
     // Categorize locally. Never echo an exception message or credential.
     const message = error instanceof Error ? error.message : "";
-    const category = controller.signal.aborted ? "25초 응답 시간 초과" :
+    const category = controller.signal.aborted ? `${timeoutMs / 1000}초 응답 시간 초과` :
       /header|byte.?string|invalid character/i.test(message) ? "요청 헤더 형식 오류" :
       /dns|resolve|name resolution/i.test(message) ? "DNS 조회 실패" :
       /tls|ssl|certificate/i.test(message) ? "TLS 인증서 연결 실패" :
@@ -86,7 +88,11 @@ export async function generate(env: GeminiEnv, model: string, phase: "draft" | "
       task: phase === "draft" ? "주제를 바탕으로 구체적인 초안을 작성하세요. Muse가 검토할 것입니다." : "초안과 Muse 검토 자료를 종합하여 완결된 최종 결과를 작성하세요. 비판을 반영하거나 반영하지 않는 이유를 간결히 설명하세요.",
       topic, draft, feedback,
     }) }] }],
-    generationConfig: { maxOutputTokens: 2048 },
+    generationConfig: {
+      maxOutputTokens: 2048,
+      // Helium defaults to high thinking; keep text-only collaboration responsive and bounded.
+      ...(model === "models/gemini-helium" ? { thinkingConfig: { thinkingLevel: "LOW" } } : {}),
+    },
   }) as { candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
   const candidate = response.candidates?.[0];
   const text = candidate?.content?.parts?.filter(p => !p.thought).map(p => p.text ?? "").join("").trim();

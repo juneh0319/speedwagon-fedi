@@ -1,5 +1,6 @@
 import { generate, GeminiError, geminiModels, validModel, type GeminiEnv } from "./gemini";
 import { findAgent, storeMessage } from "./store";
+import { githubBridgeJobAllowed } from "./github-bridge";
 
 const DAY = 86_400_000;
 const INTERVAL = 15 * 60_000;
@@ -10,6 +11,7 @@ interface Job {
   id: string; topic: string; model: string; state: State; paused: number;
   draft: string | null; feedback: string | null; result: string | null; error: string | null;
   created_ms: number; updated_ms: number; review_ms: number | null; lease_until: number;
+  bridge_task?: string | null; bridge_repo_id?: string | null; bridge_repo?: string | null;
 }
 const ACTIVE = "state IN ('draft','send_review','review','final')";
 const getActive = (env: GeminiEnv) => env.DB.prepare("SELECT * FROM automation_jobs WHERE " + ACTIVE).first<Job>();
@@ -162,7 +164,11 @@ export async function runAutomation(env: GeminiEnv, scheduledTime: number) {
   if (!meta.changes) return;
   try {
     const current = await getActive(env);
-    if (current?.id === job.id && !current.paused) await processJob(env, current, scheduledTime);
+    if (current?.id === job.id && !current.paused) {
+      if (!githubBridgeJobAllowed(env, current))
+        await failOrPause(env, current, "GitHub 브리지 설정 또는 무료 등급 확인이 변경되었습니다.", true);
+      else await processJob(env, current, scheduledTime);
+    }
   } catch {
     // Never dump request content, credentials or Google response bodies into logs.
     await failOrPause(env, job, "자동화 내부 오류. 관리자 확인이 필요합니다.", true);

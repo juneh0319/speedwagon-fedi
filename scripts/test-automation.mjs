@@ -37,9 +37,9 @@ const env = {
   }},
 };
 try {
-  for (const name of ["automation","gemini","store"]) {
+  for (const name of ["automation","gemini","store","github-bridge"]) {
     const source=await readFile(new URL("src/"+name+".ts", root),"utf8");
-    await writeFile(join(temp,name+".mts"),source.replace(/from "\.\/(gemini|store)"/g,'from "./$1.mts"'));
+    await writeFile(join(temp,name+".mts"),source.replace(/from "\.\/(gemini|store|github-bridge)"/g,'from "./$1.mts"'));
   }
   for (const name of (await readdir(new URL("migrations/",root))).sort()) sqlite.exec(await readFile(new URL("migrations/"+name,root),"utf8"));
   for(const agent of ["gemini","muse","claude"]) sqlite.prepare("INSERT INTO agents(handle,name,created_at) VALUES (?,?,?)").run(agent,agent,new Date().toISOString());

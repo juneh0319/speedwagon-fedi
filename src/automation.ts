@@ -141,7 +141,9 @@ async function processJob(env: GeminiEnv, job: Job, scheduledTime: number) {
     }
   } catch (err) {
     const status = err instanceof GeminiError ? err.status : 500;
-    const reason = "Gemini 오류 (" + status + ")";
+    // GeminiError messages are locally constructed or restricted to allowlisted Google reason codes.
+    // Never expose raw response bodies, arbitrary exceptions, credentials or request content.
+    const reason = err instanceof GeminiError ? err.message : "Gemini 내부 오류 (" + status + ")";
     if ([401,403,404,429].includes(status)) return failOrPause(env, job, reason + ": 키·모델·무료 한도를 확인하세요.", true);
     if (status < 500 || await attempts(env, job) >= MAX_ATTEMPTS) return failOrPause(env, job, reason, false);
     await env.DB.prepare("UPDATE automation_jobs SET error=?, updated_ms=? WHERE id=? AND state=?")
